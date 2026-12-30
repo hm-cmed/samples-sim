@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>認知負荷トレーナー</title>
+<style>
+  /* Layout: single-column clinical console — pre-brief, 3D field, debrief swap in place.
+     Palette: teal-biased neutrals + one deep-teal accent; semantic good/warn/crit kept separate.
+     Type: Fraunces (display, title only), IBM Plex Sans (UI/body), IBM Plex Mono (data/labels). */
+  :root {
+    --bg: #eef2f1; --surface: #ffffff; --surface-2: #f6f9f8;
+    --fg: #15201f; --muted: #586c6a; --line: #d9e2e0;
+    --accent: #0d6e6c; --accent-fg: #ffffff; --accent-soft: #d3e7e6;
+    --good: #2d8a58; --warn: #b7791f; --crit: #be3a2e;
+    --shadow: 0 1px 2px rgba(20,40,38,.06), 0 8px 24px rgba(20,40,38,.08);
+    --r: 12px;
+    --display: "Fraunces", Georgia, serif;
+    --sans: "IBM Plex Sans", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d1413; --surface: #141d1c; --surface-2: #101817;
+      --fg: #e6ecea; --muted: #93a39f; --line: #253130;
+      --accent: #46ccc1; --accent-fg: #06201e; --accent-soft: #17302e;
+      --good: #4cc07e; --warn: #e0a84a; --crit: #e2685c;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px rgba(0,0,0,.5);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1413; --surface: #141d1c; --surface-2: #101817;
+    --fg: #e6ecea; --muted: #93a39f; --line: #253130;
+    --accent: #46ccc1; --accent-fg: #06201e; --accent-soft: #17302e;
+    --good: #4cc07e; --warn: #e0a84a; --crit: #e2685c;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px rgba(0,0,0,.5);
+    color-scheme: dark;
+  }
+
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); line-height: 1.55; }
+  .wrap { max-width: 980px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 22px 40px; }
+
+  header.masthead { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 18px; justify-content: space-between; margin-bottom: 18px; }
+  .eyebrow { font-family: var(--mono); font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+  h1 { font-family: var(--display); font-weight: 600; font-size: clamp(1.7rem, 4.5vw, 2.5rem); line-height: 1.05; margin: 2px 0 0; text-wrap: balance; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: .95rem; max-width: 60ch; margin-top: 6px; }
+
+  .modebar { display: flex; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px; box-shadow: var(--shadow); }
+  .modebar button { font-family: var(--mono); font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; border: 0; background: transparent; color: var(--muted); padding: 7px 11px; border-radius: 999px; cursor: pointer; }
+  .modebar button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+  .modebar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
+  .pad { padding: clamp(16px, 3vw, 24px); }
+
+  /* phase layout */
+  .stage { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 720px) { .stage { grid-template-columns: 1fr; } }
+
+  /* 3D field */
+  .field { position: relative; overflow: hidden; border-radius: var(--r); background: #06100f; aspect-ratio: 16 / 11; max-width: 100%; }
+  .field canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .field .hint { position: absolute; left: 12px; bottom: 10px; font-family: var(--mono); font-size: .68rem; color: rgba(230,236,234,.6); letter-spacing: .03em; pointer-events: none; }
+  .vitals { position: absolute; right: 10px; top: 10px; background: rgba(6,16,15,.72); border: 1px solid rgba(120,200,190,.25); border-radius: 8px; padding: 7px 10px; font-family: var(--mono); font-size: .7rem; color: #bfe9e3; line-height: 1.5; min-width: 108px; }
+  .vitals b { color: #eafffb; font-weight: 600; }
+  .vitals .alarm { color: #ff8a7a; }
+
+  /* instruction + checklist */
+  .stepnum { font-family: var(--mono); font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+  h2 { font-size: 1.12rem; margin: 3px 0 6px; text-wrap: balance; }
+  .cue { font-size: .92rem; color: var(--fg); }
+  .meta { color: var(--muted); font-size: .82rem; font-family: var(--mono); margin-top: 8px; }
+
+  ol.checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  ol.checklist li { display: flex; gap: 10px; align-items: baseline; padding: 7px 8px; border-radius: 8px; font-size: .9rem; }
+  ol.checklist li .ix { font-family: var(--mono); font-size: .74rem; color: var(--muted); min-width: 1.4em; }
+  ol.checklist li[data-state="active"] { background: var(--accent-soft); }
+  ol.checklist li[data-state="done"] { color: var(--muted); }
+  ol.checklist li[data-state="done"] .ix::after { content: " ✓"; color: var(--good); }
+
+  .btn { font-family: var(--sans); font-weight: 600; font-size: .92rem; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); padding: 11px 16px; border-radius: 10px; cursor: pointer; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+  .labels { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chip { font-family: var(--mono); font-size: .7rem; letter-spacing: .03em; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; }
+
+  .feed { font-family: var(--mono); font-size: .76rem; line-height: 1.5; color: var(--muted); max-height: 150px; overflow: auto; border-top: 1px dashed var(--line); margin-top: 12px; padding-top: 10px; }
+  .feed .ok { color: var(--good); } .feed .err { color: var(--crit); } .feed .ev { color: var(--accent); }
+
+  /* debrief */
+  .tl { display: flex; flex-direction: column; gap: 0; }
+  .tl .ev2 { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .tl .ev2 .t { font-family: var(--mono); font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tl .ev2 .v { font-family: var(--mono); font-size: .8rem; }
+  .tl .ev2 .v.ok { color: var(--good); } .tl .ev2 .v.err { color: var(--crit); }
+  .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 4px 0 2px; }
+  @media (max-width: 480px){ .metrics{ grid-template-columns: 1fr 1fr; } }
+  .metric { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .metric .n { font-family: var(--mono); font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .metric .k { font-size: .74rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .slider { display: grid; grid-template-columns: 1fr; gap: 4px; margin: 10px 0; }
+  .slider label { font-size: .85rem; display: flex; justify-content: space-between; }
+  .slider output { font-family: var(--mono); color: var(--accent); }
+  input[type=range]{ width: 100%; accent-color: var(--accent); }
+  textarea.log { width: 100%; min-height: 120px; font-family: var(--mono); font-size: .72rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--fg); padding: 10px; resize: vertical; }
+
+  .note { font-size: .82rem; color: var(--muted); border-left: 2px solid var(--accent); padding-left: 12px; margin-top: 16px; }
+  a { color: var(--accent); }
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <div>
+      <div class="eyebrow">認知負荷理論ベース · ブラウザ版プロトタイプ</div>
+      <h1>認知負荷トレーナー</h1>
+      <div class="sub">ロボット支援尿道膀胱吻合の part-task を、セグメント化・シグナリング・足場かけで構成した初学者向けインタラクティブ教材。Unityなし・インストール不要で動作します。</div>
+    </div>
+    <div class="modebar" role="group" aria-label="ガイダンスモード">
+      <button id="m-guided" aria-pressed="true">Guided</button>
+      <button id="m-faded" aria-pressed="false">Faded</button>
+      <button id="m-assess" aria-pressed="false">Assessment</button>
+    </div>
+  </header>
+
+  <!-- PRE-BRIEF -->
+  <section id="phase-pre" class="card pad">
+    <div class="stepnum">術前ブリーフ</div>
+    <h2>この課題で達成すること</h2>
+    <p class="cue">深い骨盤腔内で、膀胱頸部と尿道断端を同定し、適切な位置に縫合を置き、出血時には吸引を要請して視野を保ちながら粘膜の密着を確認する。</p>
+    <div class="labels">
+      <span class="chip">intrinsic: 多段階・微細運動</span>
+      <span class="chip">extraneous: セグメント化で軽減</span>
+      <span class="chip">germane: 手順スキーマ形成</span>
+    </div>
+    <h2 style="margin-top:18px">手順チェックリスト(認知補助)</h2>
+    <ol class="checklist" id="pre-list"></ol>
+    <div class="row" style="margin-top:16px">
+      <button class="btn primary" id="begin">課題を開始</button>
+      <span class="meta">所要 約2–3分 · マウス/タッチで操作</span>
+    </div>
+  </section>
+
+  <!-- DURING -->
+  <section id="phase-run" class="stage" hidden>
+    <div class="card" style="overflow:hidden">
+      <div class="field" id="field">
+        <div class="vitals" id="vitals">HR <b id="v-hr">72</b><br>SBP <b id="v-sbp">118</b><br><span id="v-alarm"></span></div>
+        <div class="hint">ドラッグで視点回転 · 対象をクリックして操作</div>
+      </div>
+    </div>
+    <div class="card pad">
+      <div class="stepnum" id="run-step">ステップ 1 / 5</div>
+      <h2 id="run-title">—</h2>
+      <p class="cue" id="run-cue">—</p>
+      <div class="meta" id="run-timer">経過 0.0 秒</div>
+      <ol class="checklist" id="run-list" style="margin-top:14px"></ol>
+      <div class="feed" id="feed" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- DEBRIEF -->
+  <section id="phase-debrief" class="card pad" hidden>
+    <div class="stepnum">術後デブリーフ</div>
+    <h2>結果と振り返り</h2>
+    <div class="metrics">
+      <div class="metric"><div class="n" id="d-total">—</div><div class="k">総所要 (秒)</div></div>
+      <div class="metric"><div class="n" id="d-err">—</div><div class="k">誤操作 (回)</div></div>
+      <div class="metric"><div class="n" id="d-aware">—</div><div class="k">視野外警告への反応</div></div>
+    </div>
+    <h2 style="margin-top:16px">タイムライン</h2>
+    <div class="tl" id="d-timeline"></div>
+    <p class="cue" id="d-improve" style="margin-top:14px"></p>
+
+    <h2 style="margin-top:18px">主観的負荷(NASA-TLX 抜粋)</h2>
+    <div class="slider"><label>精神的負荷 <output id="o-mental">10</output></label><input type="range" id="s-mental" min="0" max="20" value="10"></div>
+    <div class="slider"><label>努力 <output id="o-effort">10</output></label><input type="range" id="s-effort" min="0" max="20" value="10"></div>
+    <div class="slider"><label>フラストレーション <output id="o-frust">10</output></label><input type="range" id="s-frust" min="0" max="20" value="10"></div>
+
+    <h2 style="margin-top:16px">イベントログ(CSV)</h2>
+    <textarea class="log" id="d-log" readonly></textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="copy-log">ログをコピー</button>
+      <button class="btn primary" id="restart">もう一度</button>
+    </div>
+    <p class="note">このプロトタイプはマウス操作ですが、<b>operate層を差し替えるだけ</b>でハンドトラッキングに対応します — PCのwebカメラなら MediaPipe Hand Landmarker、Questブラウザなら WebXR のハンド入力が、同じ <code>select(対象)</code> 判定を呼び出します。3Dの見た目は Blender で作って glTF 読み込みに置き換えられます。</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  // ---------- CLT-segmented task definition (deterministic core) ----------
+  const STEPS = [
+    { id:"bladder_neck", title:"膀胱頸部を同定する", cue:"術野の手前にある開口部が膀胱頸部。まずここを特定する。" },
+    { id:"urethra",      title:"尿道断端を同定する", cue:"奥側の細い断端が尿道。縫合の相手側となる。" },
+    { id:"suture_site",  title:"縫合を正しい位置に置く", cue:"両者の接合部へ、適切な角度と深さで縫合を置く。" },
+    { id:"suction",      title:"出血に対し吸引を要請する", cue:"視野が血液で隠れた。速やかに吸引を要請して視野を回復する。", critical:true },
+    { id:"suture_site",  title:"粘膜の密着を確認する", cue:"再び接合部を確認し、粘膜が密着していることを確かめる。", key:"apposition" }
+  ];
+  const AOI_LABEL = { bladder_neck:"膀胱頸部", urethra:"尿道断端", suture_site:"縫合部", suction:"吸引", monitor:"モニタ" };
+
+  let mode = "guided";          // guided | faded | assess
+  let idx = 0;                  // current step
+  let t0 = 0, stepT0 = 0;       // ms clocks
+  let errors = 0, awareness = null;
+  const log = [];               // {tMs,type,target,ok,note}
+  let running = false, bleeding = false, alarmOn = false;
+
+  const $ = s => document.querySelector(s);
+  const now = () => performance.now();
+  const ms = () => running ? Math.round(now() - t0) : 0;
+
+  function logEvent(type, target, ok, note){
+    log.push({ tMs: ms(), type, target: target||"", ok: (ok===undefined?"":ok), note: note||"" });
+  }
+
+  // ---------- 3D field (Three.js). Visual shell — swap for Blender glTF later ----------
+  const Field = (function(){
+    const host = $("#field");
+    let renderer, scene, cam, raf, ok=false;
+    const targets = {};     // aoiId -> mesh
+    let ring, ringFor=null, bloodPlane;
+    let az = 0.6, pol = 1.05, drag=false, moved=false, px=0, py=0;
+
+    function mat(c, rough){ return new THREE.MeshStandardMaterial({ color:c, roughness: rough==null?0.7:rough, metalness:0.05 }); }
+
+    function build(){
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias:true });
+      } catch(e){ host.innerHTML = '<div style="color:#bfe9e3;font-family:monospace;padding:20px">3D表示を初期化できませんでした。別のブラウザでお試しください。</div>'; return; }
+      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio||1));
+      resize();
+      host.insertBefore(renderer.domElement, host.firstChild);
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x06100f);
+      cam = new THREE.PerspectiveCamera(42, 16/11, 0.1, 100);
+
+      const key = new THREE.SpotLight(0xfff6ee, 1.6, 40, 0.7, 0.5, 1.2);
+      key.position.set(2.5, 6, 3); scene.add(key);
+      scene.add(new THREE.AmbientLight(0x335049, 0.6));
+
+      // pelvic cavity bowl
+      const cavity = new THREE.Mesh(new THREE.SphereGeometry(3.2, 40, 24, 0, Math.PI*2, 0, Math.PI*0.5), mat(0x6b2f31, 0.85));
+      cavity.scale.set(1, 0.5, 1.2); cavity.position.y = -0.2; cavity.rotation.x = Math.PI; scene.add(cavity);
+
+      // bladder neck (near, wide opening)
+      const bn = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, 0.5, 28), mat(0xC77B6A, 0.6));
+      bn.position.set(-0.15, 0.1, 0.95); bn.userData.aoi="bladder_neck"; scene.add(bn); targets.bladder_neck = bn;
+
+      // urethral stump (far, narrow)
+      const ur = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.36, 0.5, 24), mat(0xB85C52, 0.55));
+      ur.position.set(0.1, 0.02, -0.85); ur.userData.aoi="urethra"; scene.add(ur); targets.urethra = ur;
+
+      // suture site (junction)
+      const ss = new THREE.Mesh(new THREE.SphereGeometry(0.26, 24, 18), mat(0x9a3f3a, 0.5));
+      ss.position.set(-0.02, 0.06, 0.05); ss.userData.aoi="suture_site"; scene.add(ss); targets.suture_site = ss;
+      // needle hint
+      const nd = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.02, 10, 20, Math.PI*1.3), new THREE.MeshStandardMaterial({color:0xd8dde0, metalness:0.9, roughness:0.2}));
+      nd.position.copy(ss.position); nd.position.y+=0.18; nd.rotation.x=0.8; scene.add(nd);
+
+      // suction tool (enters from side)
+      const su = new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,1.8,16), new THREE.MeshStandardMaterial({color:0x8fa3b0, metalness:0.7, roughness:0.3}));
+      su.position.set(1.7,0.7,0.6); su.rotation.z = 0.9; su.rotation.y=0.3; su.userData.aoi="suction"; scene.add(su); targets.suction = su;
+
+      // blood overlay (hidden until bleeding)
+      bloodPlane = new THREE.Mesh(new THREE.CircleGeometry(0.9, 28), new THREE.MeshBasicMaterial({color:0x5a0d0d, transparent:true, opacity:0.0}));
+      bloodPlane.rotation.x = -Math.PI/2; bloodPlane.position.set(0,0.2,0.1); scene.add(bloodPlane);
+
+      // signaling ring
+      ring = new THREE.Mesh(new THREE.TorusGeometry(0.5,0.035,12,40), new THREE.MeshBasicMaterial({color:0x46ccc1}));
+      ring.visible=false; scene.add(ring);
+
+      bindPointer();
+      ok=true; loop();
+    }
+
+    function resize(){
+      const w = host.clientWidth, h = host.clientHeight || Math.round(w*11/16);
+      if(renderer) renderer.setSize(w, h, false);
+    }
+    window.addEventListener("resize", resize);
+
+    function updateCam(){
+      const r = 4.2;
+      cam.position.set(Math.sin(az)*Math.cos(pol-Math.PI/2)*r*0 + Math.sin(az)*r*Math.max(0.25,Math.sin(pol)),
+                       Math.cos(pol)*r + 1.0,
+                       Math.cos(az)*r*Math.max(0.25,Math.sin(pol)));
+      cam.lookAt(0, 0.1, 0.05);
+    }
+
+    function setSignal(aoi){
+      ringFor = aoi;
+      if(!ring) return;
+      if(!aoi || !targets[aoi] || mode==="assess"){ ring.visible=false; return; }
+      ring.visible = true;
+      const m = targets[aoi];
+      ring.position.copy(m.position); ring.position.y += 0.02;
+      ring.rotation.x = -Math.PI/2;
+      ring.scale.setScalar(aoi==="bladder_neck"?1.5:(aoi==="suction"?0.6:1.0));
+    }
+    function clearSignalSoon(){
+      if(mode==="faded" && ring){ setTimeout(()=>{ if(ring) ring.visible=false; }, 1200); }
+    }
+
+    function setBleeding(on){ bleeding=on; }
+
+    function bindPointer(){
+      const el = renderer.domElement;
+      const ray = new THREE.Raycaster(), v = new THREE.Vector2();
+      el.addEventListener("pointerdown", e=>{ drag=true; moved=false; px=e.clientX; py=e.clientY; el.setPointerCapture(e.pointerId); });
+      el.addEventListener("pointermove", e=>{ if(!drag) return; const dx=e.clientX-px, dy=e.clientY-py; if(Math.abs(dx)+Math.abs(dy)>4) moved=true; az -= dx*0.008; pol = Math.min(1.45, Math.max(0.35, pol - dy*0.006)); px=e.clientX; py=e.clientY; });
+      el.addEventListener("pointerup", e=>{ drag=false;
+        if(moved) return; // was an orbit, not a click
+        const r = el.getBoundingClientRect();
+        v.x = ((e.clientX-r.left)/r.width)*2-1; v.y = -((e.clientY-r.top)/r.height)*2+1;
+        ray.setFromCamera(v, cam);
+        const hit = ray.intersectObjects(Object.values(targets))[0];
+        if(hit && hit.object.userData.aoi) window.CLT.select(hit.object.userData.aoi);
+      });
+    }
+
+    function loop(){
+      raf = requestAnimationFrame(loop);
+      updateCam();
+      if(ring && ring.visible){ ring.material.opacity = 0.6+0.4*Math.sin(now()*0.006); ring.material.transparent=true; }
+      if(bloodPlane){ const target = bleeding?0.82:0.0; bloodPlane.material.opacity += (target-bloodPlane.material.opacity)*0.06; }
+      renderer.render(scene, cam);
+    }
+    return { build, setSignal, clearSignalSoon, setBleeding, resize, isOk:()=>ok };
+  })();
+
+  // ---------- UI helpers ----------
+  function renderChecklist(elId, active){
+    const el = $(elId); el.innerHTML="";
+    STEPS.forEach((s,i)=>{
+      const li = document.createElement("li");
+      const state = i<active?"done":(i===active?"active":"todo");
+      li.dataset.state = state;
+      li.innerHTML = '<span class="ix">'+(i+1)+'</span><span>'+s.title+'</span>';
+      el.appendChild(li);
+    });
+  }
+  function feed(html, cls){ const f=$("#feed"); const d=document.createElement("div"); d.className=cls||""; d.innerHTML=html; f.appendChild(d); f.scrollTop=f.scrollHeight; }
+
+  // ---------- flow ----------
+  function setMode(m){
+    mode = m;
+    $("#m-guided").setAttribute("aria-pressed", m==="guided");
+    $("#m-faded").setAttribute("aria-pressed", m==="faded");
+    $("#m-assess").setAttribute("aria-pressed", m==="assess");
+    if(running) Field.setSignal(mode==="assess"?null:STEPS[idx] && STEPS[idx].id);
+  }
+  $("#m-guided").onclick=()=>setMode("guided");
+  $("#m-faded").onclick=()=>setMode("faded");
+  $("#m-assess").onclick=()=>setMode("assess");
+
+  function showPhase(p){
+    $("#phase-pre").hidden = p!=="pre";
+    $("#phase-run").hidden = p!=="run";
+    $("#phase-debrief").hidden = p!=="debrief";
+    if(p==="run") setTimeout(Field.resize, 30);
+  }
+
+  function begin(){
+    idx=0; errors=0; awareness=null; log.length=0; bleeding=false; alarmOn=false;
+    running=true; t0=now(); stepT0=now();
+    showPhase("run");
+    if(!Field.isOk()) Field.build();
+    logEvent("session_start","", "", "mode="+mode);
+    gotoStep(0);
+    tick();
+  }
+
+  function gotoStep(i){
+    idx=i; stepT0=now();
+    const s = STEPS[i];
+    $("#run-step").textContent = "ステップ "+(i+1)+" / "+STEPS.length;
+    $("#run-title").textContent = s.title;
+    $("#run-cue").textContent = (mode==="assess") ? "（指示なし・評価モード）" : s.cue;
+    renderChecklist("#run-list", i);
+    logEvent("step_enter", s.id);
+    // critical step → trigger bleeding + off-screen monitor alarm (dual-channel / off-screen awareness)
+    if(s.critical){ Field.setBleeding(true); alarmOn=true; $("#v-alarm").innerHTML='<span class="alarm">⚠ BLEEDING</span>'; logEvent("bleeding_onset"); }
+    Field.setSignal(mode==="assess"?null:s.id);
+    Field.clearSignalSoon();
+  }
+
+  // The single entry point every input layer calls (mouse now; hand tracking later).
+  window.CLT = {
+    select: function(aoi){
+      if(!running) return;
+      const s = STEPS[idx];
+      // off-screen awareness: clicking monitor while alarm is on
+      if(aoi==="monitor"){ if(alarmOn && awareness===null){ awareness=true; logEvent("awareness_ack",aoi,true); feed("視野外警告に反応: モニタ確認", "ev"); } return; }
+      const correct = (aoi === s.id);
+      const dt = ((now()-stepT0)/1000).toFixed(1);
+      logEvent("action", aoi, correct, "step="+(idx+1)+";dt="+dt);
+      if(correct){
+        feed("✓ "+AOI_LABEL[aoi]+"("+dt+"秒)", "ok");
+        if(s.id==="suction"){ Field.setBleeding(false); alarmOn=false; $("#v-alarm").textContent=""; if(awareness===null) awareness=false; }
+        if(idx+1 < STEPS.length){ gotoStep(idx+1); }
+        else { finish(); }
+      } else {
+        errors++;
+        feed("✗ "+(AOI_LABEL[aoi]||aoi)+" は現在の手順ではありません", "err");
+      }
+    }
+  };
+
+  // vitals model: HR rises then SBP falls while bleeding
+  let bl=0;
+  function tick(){
+    if(!running) return;
+    const el=$("#run-timer"); if(el) el.textContent = "経過 "+((now()-stepT0)/1000).toFixed(1)+" 秒";
+    if(bleeding) bl = Math.min(1, bl+0.004); else bl = Math.max(0, bl-0.004);
+    const hr = Math.round(72 + 48*bl), sbp = Math.round(118 - 34*Math.max(0, bl-0.3));
+    $("#v-hr").textContent=hr; $("#v-sbp").textContent=sbp;
+    requestAnimationFrame(tick);
+  }
+
+  function finish(){
+    running=false;
+    logEvent("session_end","", "", "errors="+errors);
+    const total = (log[log.length-1].tMs/1000).toFixed(1);
+    $("#d-total").textContent = total;
+    $("#d-err").textContent = errors;
+    $("#d-aware").textContent = awareness===true?"あり":(awareness===false?"なし":"—");
+    // timeline
+    const tl=$("#d-timeline"); tl.innerHTML="";
+    log.filter(e=>e.type==="action"||e.type==="awareness_ack"||e.type==="bleeding_onset").forEach(e=>{
+      const row=document.createElement("div"); row.className="ev2";
+      const label = e.type==="bleeding_onset" ? "出血発生" : (e.type==="awareness_ack" ? "視野外警告に反応" : (AOI_LABEL[e.target]||e.target));
+      const vcls = e.ok===true?"ok":(e.ok===false?"err":"");
+      row.innerHTML = '<span class="t">'+(e.tMs/1000).toFixed(1)+'s</span><span>'+label+'</span><span class="v '+vcls+'">'+(e.ok===true?"正":(e.ok===false?"誤":"・"))+'</span>';
+      tl.appendChild(row);
+    });
+    // one point for improvement (CLT debrief: one focused takeaway)
+    let improve;
+    if(errors>=2) improve="改善の着目点: 手順の順序。次は各ステップのチェックリストで「今どこか」を確認してから操作しましょう。";
+    else if(awareness===false) improve="改善の着目点: 視野外の気づき。出血時はモニタのアラームにも注意を向けましょう。";
+    else improve="改善の着目点: 良好です。次はFaded/Assessmentモードでガイダンスを減らして試しましょう。";
+    $("#d-improve").textContent = improve;
+    // CSV
+    const csv = ["tMs,type,target,correct,note"].concat(log.map(e=>[e.tMs,e.type,e.target,e.ok,'"'+(e.note||"")+'"'].join(","))).join("\n");
+    $("#d-log").value = csv;
+    showPhase("debrief");
+  }
+
+  // sliders
+  ["mental","effort","frust"].forEach(k=>{
+    const s=$("#s-"+k), o=$("#o-"+k);
+    s.oninput=()=>{ o.textContent=s.value; };
+  });
+  $("#copy-log").onclick=function(){
+    const ta=$("#d-log");
+    const done=()=>{ this.textContent="コピーしました"; setTimeout(()=>this.textContent="ログをコピー",1500); };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(ta.value).then(done).catch(()=>{ ta.focus(); ta.select(); done(); });
+    } else { ta.focus(); ta.select(); done(); }
+  };
+  $("#restart").onclick=()=>{ showPhase("pre"); };
+  $("#begin").onclick=begin;
+
+  // init
+  renderChecklist("#pre-list", -1);
+  showPhase("pre");
+})();
+</script>
+</body>
+</html>
