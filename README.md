@@ -6,8 +6,9 @@
 |---|---|---|
 | [camera-dissection-trainer](camera-dissection-trainer/) | 内視鏡カメラ操作+剥離の part-task。webカメラのハンドトラッキング(MediaPipe)またはマウスで操作。Three.js、Blender の GLB 読み込み、CSV 記録 | 動作確認済み(自動テスト 40 項目)。数値は仮値 |
 | [clt-anastomosis-trainer](clt-anastomosis-trainer/) | 尿道膀胱吻合の手順を5ステップで練習する最初の試作。マウス操作 | 試作 |
+| [codemed-x](codemed-x/) | 対人援助職向けシミュレータ5本(相談援助面接・ACP対話・夜勤トリアージ・薬剤師疑義照会・ゲートキーパー)と共通の学習履歴規格。Unity 6、評価項目をコアカリの id に対応づけ、GAS で記録を受ける | 単体版5本を実装済み。詳細は各README |
 
-どちらも認知負荷理論(Nishida & Masumori, *Int J Urol* 2026;33:e70637, doi:10.1111/iju.70637)の教育方略(手順のセグメント化、シグナリング、足場かけ、チェックリスト、デブリーフ)に沿って作っています。
+camera-dissection-trainer と clt-anastomosis-trainer は、認知負荷理論(Nishida & Masumori, *Int J Urol* 2026;33:e70637, doi:10.1111/iju.70637)の教育方略(手順のセグメント化、シグナリング、足場かけ、チェックリスト、デブリーフ)に沿って作っています。
 
 ## 共通の設計
 

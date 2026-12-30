@@ -12,6 +12,7 @@
 |---|---|---|
 | `camera-dissection-trainer/` | Three.js r128(CDN)、MediaPipe Tasks Vision 0.10.14 の Hand Landmarker(CDN)、Blender GLB 読み込み | `test/e2e.cjs`(Playwright。下記) |
 | `clt-anastomosis-trainer/` | Three.js r128(CDN)、単一HTML | なし |
+| `codemed-x/` | Unity 6(C#)、JSON Schema、Google Apps Script、Python ツール | `tools/validate_codemedx.py`(要 `CORECURRICULUM_DIR`)、Unity EditMode テスト。**フォルダ内の `codemed-x/CLAUDE.md` に独自の作業方針がある** |
 
 ## camera-dissection-trainer の要点
 
