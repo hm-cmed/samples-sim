@@ -16,7 +16,7 @@ const tube = (pts, r, col, op = 1) => new T.Mesh(new T.TubeGeometry(new T.Catmul
 function limbGeo(rows, col) { return loft((u, v) => { const k = v * (rows.length - 1), i = Math.min(rows.length - 2, Math.floor(k)), t = k - i, s = t * t * (3 - 2 * t), A = rows[i], B = rows[i + 1], a = u * Math.PI * 2; return V(lerp(A[0], B[0], t) + Math.sin(a) * lerp(A[3], B[3], s), lerp(A[1], B[1], t), lerp(A[2], B[2], t) + Math.cos(a) * lerp(A[4], B[4], s)); }, 28, 60, col); }
 export class Stage3D {
   constructor(el) {
-    this.el = el; this.r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false }); this.r.setPixelRatio(Math.min(devicePixelRatio, 2)); el.prepend(this.r.domElement); this.r.domElement.className = 'gl';
+    this.el = el; this.r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false }); this.r.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2)); el.prepend(this.r.domElement); this.r.domElement.className = 'gl';
     this.r.toneMapping = T.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.12; this.cam = new T.PerspectiveCamera(30, 1, 10, 9000); this.ray = new T.Raycaster(); this.goal = { p: V(0, 0, 900), l: V(0, 0, 0), up: V(0, 1, 0) }; this.look = V(0, 0, 0);
     this.scenes = {}; this.resize(); new ResizeObserver(() => this.resize()).observe(el);
   }
