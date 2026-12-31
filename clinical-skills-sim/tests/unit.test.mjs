@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import * as G from '../js/core/geometry.js'; import { ecgSample } from '../js/core/ecgmodel.js'; import { Session, evaluate, toCSV } from '../js/core/session.js'; import veni from '../js/procedures/venipuncture.js'; import ecg, { placeScore } from '../js/procedures/ecg.js'; import { readHand, axisOf } from '../js/hand.js'; import { SRC } from '../js/core/sources.js';
+import * as G from '../js/core/geometry.js'; import { ecgSample } from '../js/core/ecgmodel.js'; import { Session, evaluate, toCSV } from '../js/core/session.js'; import veni from '../js/procedures/venipuncture.js'; import ecg, { placeScore } from '../js/procedures/ecg.js'; import { readHand, axisOf, pickHand } from '../js/hand.js'; import { SRC } from '../js/core/sources.js';
 test('胸部電極: 目標位置の触感と高さ', () => { for (const k of ['V1', 'V2']) { const p = G.palpate(G.CHEST[k]); assert.equal(p.kind, 'ics'); assert.equal(p.n, 4); } assert.equal(G.palpate(G.CHEST.V4).n, 5); assert.equal(G.CHEST.V4.y, G.CHEST.V5.y); assert.equal(G.CHEST.V5.y, G.CHEST.V6.y); assert.ok(G.CHEST.V6.x > G.CHEST.V5.x && G.CHEST.V5.x > G.CHEST.V4.x); });
 test('体表座標は往復で一致', () => { for (const k in G.CHEST) { const p = G.CHEST[k], q = G.torsoPoint(p.y, G.phiOf(p)); assert.ok(G.dist3(p, q) < .5, k); } });
 test('ずれの向き', () => { const p = G.torsoFromX(G.CHEST.V4.y + 20, G.CHEST.V4.x); const e = G.electrodeError('V4', p); assert.ok(e.up > 19 && e.mm > 19); assert.equal(placeScore(19), .85); assert.equal(placeScore(20), .35); });
@@ -19,3 +19,17 @@ test('CSV: 数式は無害化し、負の数値は保つ', () => { const c = toC
 test('道具の軸: 20度の棒を測れる', () => { const P = []; for (let s = 0; s < 80; s += .5) for (let w = -2; w <= 2; w++) P.push([20 + s * Math.cos(20 * G.DEG) + w * Math.sin(20 * G.DEG), 90 - s * Math.sin(20 * G.DEG) + w * Math.cos(20 * G.DEG)]); const a = axisOf(P); assert.ok(Math.abs(a.roll - 20) < 1); assert.ok(a.x < 25); assert.equal(axisOf(P.slice(0, 10)), null); });
 test('手の読み取り: つまみ比', () => { const L = Array.from({ length: 21 }, () => ({ x: .5, y: .5 })); L[0] = { x: .5, y: .8 }; L[9] = { x: .5, y: .5 }; L[4] = { x: .5, y: .45 }; L[8] = { x: .51, y: .45 }; assert.ok(readHand(L, 4 / 3).pinchRatio < .1); });
 test('1ユーロフィルタはフレームレートで結果が大きく変わらない', () => { const run = fps => { const f = new G.OneEuro(); let v; for (let t = 0; t <= 1; t += 1 / fps) v = f.push(t * 100, 1 / fps); return v; }; assert.ok(Math.abs(run(30) - run(60)) < 4); });
+
+test('利き手の選択: 右利きは右手、反対の手だけなら使わない', () => {
+  const R = { label: 'Right', wrist: { x: .3, y: .5 }, size: .2 }, L = { label: 'Left', wrist: { x: .9, y: .5 }, size: .2 };
+  assert.equal(pickHand([L, R], 'Right').i, 1); assert.equal(pickHand([L, R], 'Left').i, 0);
+  assert.deepEqual(pickHand([L], 'Right'), { i: -1, other: true }); assert.equal(pickHand([L], 'Right', { any: true }).i, 0);
+  assert.equal(pickHand([{ ...R, label: 'Left' }], 'Right', { prev: { x: .31, y: .5 } }).i, 0); // 判定が一瞬ゆれても同じ手を追う
+  assert.equal(pickHand([L], 'Right', { prev: { x: .3, y: .5 } }).i, -1);
+});
+test('手の角度: 手首側が高いと+で、左右の手で同じ向き', () => {
+  const hand = (wx, wy) => { const L = Array.from({ length: 21 }, () => ({ x: .5, y: .5 })); L[0] = { x: wx, y: wy }; return L; };
+  assert.ok(Math.abs(readHand(hand(.3, .4), 1, 1).roll - 26.6) < .1); // 右手: 鏡像の画面で手首が右
+  assert.ok(Math.abs(readHand(hand(.7, .4), 1, -1).roll - 26.6) < .1); assert.ok(readHand(hand(.3, .6), 1, 1).roll < 0);
+  assert.ok(readHand(hand(.51, .3), 1, 1).roll > 90); // 垂直を越えても角度が折り返さない
+});
