@@ -1,0 +1,12 @@
+// カメラ映像の代わりに合成映像を使い、手の認識と色テープの角度を確かめる。 node tests/hand.mjs <手が写った写真> [画像の出力先]
+import assert from 'node:assert/strict'; import { open } from './browser.mjs'; const [, , photo, out] = process.argv;
+const { pg, errs, close } = await open(undefined, { '/__hands.jpg': photo });
+await pg.evaluate(async () => { const im = new Image(); im.src = '/__hands.jpg'; await im.decode(); const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d'); window.__cam = { dx: 0, ang: 25, tape: true };
+  setInterval(() => { const o = __cam; g.fillStyle = '#222'; g.fillRect(0, 0, 640, 480); g.drawImage(im, 0, 560, 330, 230, 40 + o.dx, 60, 420, 293); if (o.tape) { g.save(); g.translate(400 + o.dx * .5, 400); g.rotate(o.ang * Math.PI / 180); g.fillStyle = '#18c050'; g.fillRect(-100, -9, 200, 18); g.restore(); } }, 50); window.__testStream = c.captureStream(20); });
+await pg.click('[data-src=hand],[data-s=hand]'); await pg.click('[data-p=veni][data-m=practice]'); const t0 = Date.now(); await pg.waitForFunction(() => document.querySelector('#kh')?.textContent === '認識中', null, { timeout: 50000 }); console.log('手の認識まで', ((Date.now() - t0) / 1000).toFixed(1), '秒');
+const read = () => pg.evaluate(() => Object.fromEntries(['kh', 'kp', 'kr', 'kt'].map(k => [k, document.getElementById(k).textContent]))); await pg.waitForTimeout(800); console.log('手だけ:', JSON.stringify(await read()));
+const r = await pg.locator('#pv').boundingBox(); await pg.mouse.click(r.x + r.width * (1 - 400 / 640), r.y + r.height * 400 / 480); 
+for (const a of [25, 45, 10]) { await pg.evaluate(a => { __cam.ang = a; }, a); await pg.waitForTimeout(1500); const q = await read(); console.log(`テープ ${a}度 → 表示 ${q.kr} (${q.kt})`); assert(q.kt.includes('追跡中')); assert(Math.abs(parseFloat(q.kr) - a) <= 2); }
+if (out) await pg.screenshot({ path: `${out}/hand-calib.png` }); await pg.waitForFunction(() => !document.querySelector('#ok').disabled, null, { timeout: 15000 }); await pg.click('#ok'); await pg.waitForTimeout(1500);
+const cur = () => pg.evaluate(() => ({ ...__sim.input.s })); const a = await cur(); await pg.evaluate(() => { __cam.dx = -80; }); await pg.waitForTimeout(2500); const b = await cur(); console.log('実施画面の手の位置:', a.present, Math.round(a.x), '→', Math.round(b.x), '角度', b.roll.toFixed(1)); assert(a.present && b.present && b.x > a.x + 30);
+if (out) await pg.screenshot({ path: `${out}/hand-sim.png` }); assert.deepEqual(errs, []); console.log('手の認識: OK'); await close(); process.exit(0);
