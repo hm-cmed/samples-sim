@@ -12,6 +12,7 @@
 |---|---|---|
 | `clt-anastomosis-trainer/` | Three.js r128(CDN)、単一HTML | なし |
 | `codemed-x/` | Unity 6(C#)、JSON Schema、Google Apps Script、Python ツール | `tools/validate_codemedx.py`(環境変数 `CORECURRICULUM_DIR` に core-curriculum/data の場所を指定)、Unity EditMode テスト。**フォルダ内の `codemed-x/CLAUDE.md` に独自の作業方針がある** |
+| `clinical-skills-sim/` | Three.js r170 と MediaPipe 0.10.21(同梱)、ES モジュール、ビルドなし | `npm test`、ブラウザ確認は README の「開発者向け」 |
 
 ## 守ってほしいこと
 

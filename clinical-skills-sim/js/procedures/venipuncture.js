@@ -1,0 +1,85 @@
+import { VEINS, angleScore } from '../core/geometry.js';
+const multi = r => ({ score: r.score, detail: r.detail });
+const one = r => ({ score: r.tries === 1 ? 1 : r.ok ? .3 : 0, detail: r.tries === 1 ? '適切な方法を選べました' : `最初の選択: 「${r.first}」` });
+const fx = (v, d = 0) => v == null ? '—' : v.toFixed(d);
+export default {
+  id: 'veni', title: '肘窩からの静脈採血', sub: '真空管・ホルダー採血(直針)', targetSec: 360,
+  goal: '患者を確認し、感染対策を守り、駆血1分以内・30度以下で肘窩の静脈を1回で穿刺し、正しい順で検体を採って安全に片づける。',
+  steps: [
+    { id: 'greet', ph: '準備', name: '挨拶・説明と同意', act: 'choice', src: 'KSLM', why: '目的を伝えて同意を得ることが、安全な手技の出発点です。',
+      q: '患者さんが着席しました。最初にどう声をかけますか。', opts: [
+        ['「検査科の○○です。血液検査のための採血をします。よろしいですか」', 1, '名乗り、目的を説明し、同意を確かめています。'],
+        ['「はい、腕を出してください」', 0, '名乗り・説明・同意がありません。'],
+        ['「すぐ終わりますから、じっとしていてください」', 0, '説明と同意の確認がありません。']] },
+    { id: 'ident', ph: '準備', name: '患者の確認(2つの識別情報)', act: 'choice', src: 'KSLM', after: ['greet'], why: '患者取り違えは重大な事故です。本人に名乗ってもらい、2つの情報で照合します。',
+      q: '患者さんの確認はどれが適切ですか。', opts: [
+        ['「山田太郎さんですね?」と聞く', 0, '「はい」で答えられる聞き方は、取り違えを見逃します。'],
+        ['「お名前と生年月日を教えてください」と聞き、依頼票・ラベルと照合する', 1, '開かれた質問で、2つの識別情報を照合できています。'],
+        ['ベッドや座席の番号で確認する', 0, '場所は本人を示す情報ではありません。']] },
+    { id: 'history', ph: '準備', name: '既往・アレルギーの確認', act: 'multi', src: 'KSLM', after: ['ident'], why: '過去の気分不良・神経症状、アレルギー、出血傾向を事前に知ると、合併症を避けられます。',
+      q: '穿刺の前に確認することを、すべて選んでください。', opts: [
+        ['以前の採血で気分が悪くなったり、しびれが出たりしたか', 1], ['ラテックスやアルコール消毒で皮膚症状が出たことがあるか', 1],
+        ['血液を固まりにくくする薬・出血しやすい病気', 1], ['透析シャントや乳房手術など、避けるべき側の腕', 1], ['好きな血管の太さ', 0], ['家族の血液型', 0]] },
+    { id: 'pre', ph: '準備', name: '検査条件の確認', act: 'choice', src: 'KSLM', after: ['ident'], why: '空腹・採血時刻・必要量がずれると、結果を正しく解釈できません。',
+      q: '空腹時血糖を含む依頼です。何を確かめますか。', opts: [
+        ['最後に食事をした時刻、指定された採血時刻、採血管と必要量', 1, '検査前の条件をそろえています。'],
+        ['採血が終わってから食事について聞く', 0, '採血の前に確認しないと、採り直しになります。'], ['依頼票があるので確認は不要', 0, '依頼票だけでは空腹かどうかわかりません。']] },
+    { id: 'hyg1', ph: '準備', name: '手指衛生(実施前)', act: 'rub', src: 'KSLM', sec: 20, why: '患者に触れる前の手指衛生が、感染対策の基本です。' },
+    { id: 'equip', ph: '準備', name: '体位と物品の準備', act: 'multi', src: 'KSLM', after: ['hyg1'], why: '途中で物品を取りに行くと、針を刺したまま手が離れて危険です。廃棄容器は手の届く所に置きます。',
+      q: '腕を枕にのせて肘を伸ばしました。トレイに準備するものをすべて選んでください。', opts: [
+        ['採血針とホルダー(安全装置つき)', 1], ['使用期限内の採血管', 1], ['駆血帯', 1], ['70%アルコール綿', 1], ['ガーゼ・絆創膏', 1], ['手袋', 1], ['針廃棄容器(手の届く位置)', 1], ['使用期限切れの採血管', 0], ['開封済みの針', 0]] },
+    { id: 'label', ph: '準備', name: 'ラベルの照合', act: 'choice', src: 'KSLM', after: ['ident'], why: 'ラベルの照合は患者の前で行い、検体の取り違えを防ぎます。貼る時期は施設の手順に従います。',
+      q: '採血管のラベルはどう確認しますか。', opts: [
+        ['数人分をまとめて貼り、後で確認する', 0, 'まとめて扱うと取り違えの原因になります。'],
+        ['患者さんの前で、氏名と生年月日(またはID)をラベルと照合する', 1, '本人の前で2つの情報を照合しています。'], ['採血管の色が合っていればよい', 0, '色では患者を区別できません。']] },
+    { id: 'select', ph: '穿刺の準備', name: '血管の選択(触診)', act: 'select', src: 'KSLM', why: '第一選択は肘正中皮静脈、次は橈側皮静脈です。尺側は上腕動脈と神経に近く、最初には選びません。' },
+    { id: 'glove', ph: '穿刺の準備', name: '手袋の装着', act: 'hold', src: 'KSLM', after: ['hyg1'], sec: 2, label: '手袋を着ける', why: '患者と採血者の両方を感染から守ります。' },
+    { id: 'tq', ph: '穿刺の準備', name: '駆血帯を巻く', act: 'tourniquet', src: 'KSLM', hard: ['select'], why: '穿刺部の7〜10cm上に巻き、1分以内に外します。長い駆血は血液濃縮と検査値のずれを起こします。' },
+    { id: 'clean', ph: '穿刺の準備', name: '消毒', act: 'clean', src: 'KSLM', hard: ['select'], after: ['glove'], why: '70%アルコールで穿刺部をこすって拭きます。' },
+    { id: 'dry', ph: '穿刺の準備', name: '乾燥を待つ(30秒)', act: 'dry', src: 'KSLM', hard: ['clean'], why: '約30秒、触れたり吹いたりせず自然に乾かします。' },
+    { id: 'anchor', ph: '穿刺', name: '血管の固定', act: 'anchor', src: 'KSLM', hard: ['select'], why: '穿刺部の2〜3cm下(末梢側)で皮膚を軽く引き、血管が逃げないようにします。' },
+    { id: 'puncture', ph: '穿刺', name: '穿刺', act: 'puncture', src: 'KSLM', hard: ['select'], after: ['clean', 'tq', 'glove', 'anchor'], why: '刃面を上に、血管の走行に沿わせ、30度以下で刺します。逆血を見たら角度を下げて少し進めます。' },
+    { id: 'tubes', ph: '採取', name: '採血管の装着と転倒混和', act: 'tubes', src: 'KSLM', hard: ['puncture'], why: '添加剤の混入を防ぐ順で採り、抜いた管はすぐに静かに転倒混和します。' },
+    { id: 'release', ph: '採取', name: '駆血帯を外す', act: 'release', src: 'KSLM', hard: ['tq'], after: ['puncture'], why: '抜針の前に必ず外します。EFLMの推奨では、最初の管に血液が流れたら外します。' },
+    { id: 'withdraw', ph: '採取', name: '抜針と圧迫', act: 'withdraw', src: 'KSLM', hard: ['puncture'], after: ['release', 'tubes'], why: 'ガーゼを当ててから、刺した角度のまま静かに抜き、すぐ圧迫します。' },
+    { id: 'sharps', ph: '片づけ', name: '針の廃棄', act: 'sharps', src: 'KSLM', hard: ['withdraw'], why: '安全装置を作動させ、リキャップせず、すぐ専用容器に捨てます。' },
+    { id: 'press', ph: '片づけ', name: '圧迫の説明', act: 'choice', src: 'KSLM', after: ['withdraw'], why: '肘を曲げて押さえると血腫ができやすくなります。',
+      q: '圧迫について、患者さんにどう伝えますか。', opts: [
+        ['「肘を曲げて挟んでおいてください」', 0, '肘を曲げると血腫のリスクが高まります。'], ['「腕を伸ばしたまま、血が止まるまで押さえてください。もまないでください」', 1, '腕を伸ばしたまま止血まで圧迫します。'], ['「すぐ止まるので押さえなくて大丈夫です」', 0, '圧迫しないと内出血します。']] },
+    { id: 'finish', ph: '片づけ', name: '終了の確認', act: 'multi', src: 'KSLM', after: ['sharps', 'press'], why: '止血・症状・ラベルを確認して初めて終了です。',
+      q: '患者さんが席を立つ前に行うことを、すべて選んでください。', opts: [
+        ['穿刺部の出血と腫れを見る', 1], ['しびれ・痛み・気分不良がないか聞く', 1], ['採血管のラベルをもう一度照合する', 1], ['終わったことを伝え、絆創膏を貼る', 1], ['使った針をトレイに残しておく', 0], ['採血管を強く振って混ぜる', 0]] },
+    { id: 'gloveoff', ph: '片づけ', name: '手袋を外す', act: 'hold', src: 'KSLM', hard: ['glove'], after: ['finish'], sec: 2, label: '手袋を裏返しながら外す', why: '外側に触れないよう、裏返して外します。患者ごとに交換します。' },
+    { id: 'hyg2', ph: '片づけ', name: '手指衛生(実施後)', act: 'rub', src: 'KSLM', after: ['gloveoff'], sec: 20, why: '手袋を外した後も手指衛生が必要です。' },
+  ],
+  items: [
+    { step: 'greet', cat: 'comm', w: 2, text: '名乗り、目的を説明し、同意を得た', judge: one, fix: '名乗る → 目的 → 同意の順に、短く声に出して練習しましょう。' },
+    { step: 'ident', cat: 'safety', w: 4, text: '2つの識別情報で患者を確認した', judge: one, fix: '「お名前と生年月日を教えてください」と、本人に言ってもらいます。' },
+    { step: 'history', cat: 'comm', w: 2, text: '過去の合併症とアレルギーを確認した', judge: multi, fix: '「気分不良・しびれ」「かぶれ」「血が止まりにくい」「避ける腕」の4つを聞きます。' },
+    { step: 'pre', cat: 'safety', w: 1, text: '検査条件(空腹・時刻・量)を確認した', judge: one, fix: '採る前に、食事・時刻・管と量を確認します。' },
+    { step: 'hyg1', cat: 'safety', w: 3, text: '実施前に手指衛生をした', judge: r => ({ score: r.sec / 20, detail: `こすった時間 ${fx(r.sec)}秒(目標20秒)` }), fix: '20秒以上、手のひら・指先・親指までこすります。' },
+    { step: 'equip', cat: 'safety', w: 2, text: '必要物品と期限を確認し、廃棄容器を手元に置いた', judge: multi, fix: '刺す・採る・止める・捨てる、の順に物品を思い浮かべます。' },
+    { step: 'label', cat: 'safety', w: 2, text: '患者の前でラベルを照合した', judge: one, fix: '1人分ずつ、患者の前で照合します。' },
+    { step: 'select', cat: 'tech', w: 3, text: '採血に適した静脈を選んだ', judge: r => ({ score: { median: 1, cephalic: .8, basilic: .2 }[r.vein] || 0, detail: `選んだ血管: ${VEINS[r.vein]?.name || 'なし'}` }), fix: 'まず中央の肘正中皮静脈を触れ、次に橈側を探します。尺側は動脈と神経に近いため避けます。' },
+    { step: 'glove', cat: 'safety', w: 2, text: '手袋を着けた', judge: () => true, fix: '消毒の前に手袋を着けます。' },
+    { step: 'tq', cat: 'tech', w: 2, text: '駆血帯を穿刺部の7〜10cm上に巻いた', judge: r => ({ score: r.cm >= 7 && r.cm <= 10 ? 1 : r.cm >= 5 && r.cm <= 12 ? .5 : 0, detail: `穿刺部から ${fx(r.cm, 1)}cm` }), fix: '指4本分ほど(約7〜8cm)上を目安にします。' },
+    { step: 'tq', cat: 'tech', w: 3, text: '駆血時間を1分以内にした', judge: (r, S) => { const s = S.f.tqMax || 0; return { score: s <= 60 ? 1 : s <= 90 ? .5 : 0, detail: `最長 ${fx(s)}秒${S.f.tqOn != null ? '(外していません)' : ''}` }; }, fix: '巻く前に物品をすべて手元に置きます。1分を超えたら一度外して巻き直します。' },
+    { step: 'clean', cat: 'safety', w: 3, text: '穿刺部を十分な範囲で消毒した', judge: r => ({ score: r.cover >= .9 ? 1 : r.cover / .9 * .8, detail: `消毒した範囲 ${fx(r.cover * 100)}%` }), fix: '穿刺部を中心に、半径2cmほどを隙間なく拭きます。' },
+    { step: 'puncture', cat: 'safety', w: 3, text: '消毒後30秒以上乾かし、触れずに穿刺した', judge: (r, S) => { if (r.dry == null) return { score: 0, detail: '消毒せずに穿刺しました' }; const ok = r.dry >= 30; return { score: S.f.recontam ? 0 : ok ? 1 : r.dry / 30 * .5, detail: `乾燥 ${fx(r.dry)}秒${S.f.recontam ? '・消毒後に触れました' : ''}` }; }, fix: '乾くまでの30秒は、針の点検と患者への声かけに使います。' },
+    { step: 'anchor', cat: 'tech', w: 2, text: '穿刺部の2〜3cm下で皮膚を固定した', judge: r => ({ score: r.cm >= 2 && r.cm <= 3.2 ? 1 : r.cm > 1.4 && r.cm < 4.5 ? .5 : 0, detail: r.cm < 0 ? '穿刺部より上を押さえました(針刺しの危険)' : `穿刺部から ${fx(r.cm, 1)}cm 下` }), fix: '利き手でない親指で、末梢側へ軽く引きます。' },
+    { step: 'puncture', cat: 'tech', w: 5, text: '30度以下の適切な角度で刺した', judge: r => ({ score: angleScore(r.angle), detail: `刺入角度 ${fx(r.angle)}度` }), fix: 'ホルダーを腕に近づけて寝かせます。15〜30度を目安に、横から見て確かめます。' },
+    { step: 'puncture', cat: 'tech', w: 3, text: '針を血管の走行に沿わせた', judge: r => { const h = Math.abs(r.head); return { score: h <= 8 ? 1 : h <= 15 ? .5 : 0, detail: `走行とのずれ ${fx(h)}度` }; }, fix: '刺す前に、触れた血管の線を頭の中で延長し、針を重ねます。' },
+    { step: 'puncture', cat: 'tech', w: 6, text: '血管内に針先を留められた(逆血を確認)', judge: r => ({ score: !r.ok ? 0 : [0, 1, .5, .25][r.attempts] ?? .1, detail: r.ok ? `${r.attempts}回目の穿刺で成功` : '逆血が得られませんでした' }), fix: '角度・走行・固定の3つを1つずつ見直してから刺します。' },
+    { step: 'puncture', cat: 'tech', w: 3, text: '血管を突き抜けなかった', judge: r => ({ score: r.through ? 0 : 1, detail: r.through ? '後ろの壁を貫きました' : `最深 ${fx(r.maxDepth, 1)}mm` }), fix: '逆血が見えたら前進を止め、角度を下げてから2〜3mmだけ進めます。' },
+    { step: 'tubes', cat: 'tech', w: 3, text: '正しい順番で採血管を採った', judge: r => ({ score: r.orderOk ? 1 : 0, detail: r.order.join(' → ') }), fix: '凝固(水色)→ 血清 → EDTA(紫)→ 血糖(灰)。施設の採取順も確認してください。' },
+    { step: 'tubes', cat: 'tech', w: 2, text: '各管を規定量まで満たした', judge: r => ({ score: r.fill.filter(f => f >= .95).length / 4, detail: `規定量に達した管 ${r.fill.filter(f => f >= .95).length}/4` }), fix: '血流が自然に止まるまで待ちます。とくに凝固用は量が結果に直結します。' },
+    { step: 'tubes', cat: 'tech', w: 2, text: '抜いた管を静かに転倒混和した', judge: r => ({ score: r.inv.filter(n => n >= 5).length / 4 * (r.shake ? .5 : 1), detail: `混和回数 ${r.inv.join('・')}回${r.shake ? '(速すぎる振り方がありました)' : ''}` }), fix: '手首を返して180度、ゆっくり5回以上(回数は製品の表示に従う)。' },
+    { step: 'withdraw', cat: 'safety', w: 4, text: '抜針の前に駆血帯を外した', judge: r => ({ score: r.tqOn ? 0 : 1, detail: r.tqOn ? '駆血したまま抜針しました' : '外してから抜針しました' }), fix: '「外す・管を抜く・ガーゼ・抜針」を合言葉にします。' },
+    { step: 'withdraw', cat: 'tech', w: 2, text: 'ガーゼを当てて抜針し、すぐ圧迫した', judge: r => ({ score: (r.gauze ? .5 : 0) + (r.pressed && r.delay <= 3 ? .5 : 0), detail: `ガーゼ ${r.gauze ? 'あり' : 'なし'}・${r.pressed ? `圧迫まで ${fx(r.delay, 1)}秒` : "圧迫なし"}` }), fix: '抜く前にガーゼを構え、抜けた瞬間に押さえます。' },
+    { step: 'sharps', cat: 'safety', w: 4, text: '安全装置を使い、すぐ専用容器に捨てた', judge: r => ({ score: r.where !== 'box' ? 0 : r.device ? (r.sec <= 20 ? 1 : .7) : .5, detail: `${{ box: '専用容器に廃棄', cap: 'リキャップしようとしました', tray: 'トレイに置きました' }[r.where]}・安全装置 ${r.device ? '作動' : '未作動'}・${fx(r.sec)}秒` }), fix: '抜いたらすぐ安全装置、そのまま容器へ。途中で置きません。' },
+    { step: 'press', cat: 'comm', w: 1, text: '腕を伸ばして圧迫するよう説明した', judge: one, fix: '「腕を伸ばしたまま、もまずに押さえる」と伝えます。' },
+    { step: 'finish', cat: 'safety', w: 2, text: '止血・症状・ラベルを確認して終えた', judge: multi, fix: '「出血・しびれ・ラベル・終了の声かけ」を毎回同じ順で確認します。' },
+    { step: 'gloveoff', cat: 'safety', w: 1, text: '手袋を適切に外した', judge: () => true, fix: '裏返しながら外し、外側に触れません。' },
+    { step: 'hyg2', cat: 'safety', w: 2, text: '実施後に手指衛生をした', judge: r => ({ score: r.sec / 20, detail: `こすった時間 ${fx(r.sec)}秒(目標20秒)` }), fix: '手袋を外した後に必ず行います。' },
+  ],
+};
