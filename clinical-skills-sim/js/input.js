@@ -24,7 +24,7 @@ export class Input {
     else {
       const h = this.hand?.state;
       if (h?.present) { // 画面中央の約70%の範囲を、ステージ全体に対応させる
-        s.x = this.fx.push(clamp((h.x - .15) / .7, 0, 1) * W, dt); s.y = this.fy.push(clamp((h.y - .15) / .65, 0, 1) * H, dt); s.roll = this.fr.push(h.roll, dt); s.flip = h.flip; s.two = h.two; s.present = true;
+        const mx = h.portrait ? .22 : .15; s.x = this.fx.push(clamp((h.x - mx) / (1 - 2 * mx), 0, 1) * W, dt); s.y = this.fy.push(clamp((h.y - .15) / .65, 0, 1) * H, dt); s.roll = this.fr.push(h.roll, dt); s.flip = h.flip; s.two = h.two; s.present = true;
         if (this.dwell) { // 静止0.9秒で「つかむ/放す」を切り替える(実物の道具を握ったままの操作用)
           const st = this.still; if (Math.hypot(s.x - st.x, s.y - st.y) > 16) { st.x = s.x; st.y = s.y; st.t = 0; st.used = false; } else st.t += dt;
           this.dwellP = st.used ? 0 : clamp(st.t / .9, 0, 1); if (st.t > .9 && !st.used) { this.latched = !this.latched; st.used = true; } s.down = this.latched;
